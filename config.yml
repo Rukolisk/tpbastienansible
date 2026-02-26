@@ -1,0 +1,24 @@
+- name: Déployer la configuration dynamique de l'application
+  hosts: monserveur
+  become: true
+  gather_facts: true   # nécessaire pour utiliser ansible_default_ipv4, ansible_date_time...
+
+  vars_files:
+    - vars.yml
+
+  tasks:
+    - name: Déployer le fichier de configuration depuis le template Jinja2
+      template:
+        src: config.j2
+        dest: /opt/apps/config.env
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Lire le fichier généré
+      command: cat /opt/apps/config.env
+      register: config_file
+
+    - name: Afficher le contenu du fichier de configuration
+      debug:
+        msg: "{{ config_file.stdout }}"

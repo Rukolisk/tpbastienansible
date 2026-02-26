@@ -1,0 +1,10 @@
+---
+app_repo: "https://github.com/Rukolisk/tpansible.git"
+app_branch: "master"
+app_dir: "/home/bastien/tpansible"
+pm2_app_name: "nextjs-todo-app"
+app_port: 3000
+node_major_version: "20"
+
+# MongoDB Atlas
+database_url: "mongodb+srv://bastienfournier50943_db_user:rqMlmBiQXnMkneUj@cluster0.orqprdd.mongodb.net/todoapp?retryWrites=true&w=majority"

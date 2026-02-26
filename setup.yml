@@ -1,0 +1,47 @@
+- name: Configuration initiale du serveur
+  hosts: monserveur
+  become: true
+  gather_facts: false
+
+  tasks:
+
+    - name: Mettre à jour le cache APT
+      apt:
+        update_cache: yes
+
+    - name: Installer les paquets essentiels
+      apt:
+        name:
+          - git
+          - curl
+          - vim
+          - htop
+          - ufw
+        state: present
+
+    - name: Activer le firewall UFW
+      ufw:
+        state: enabled
+
+    - name: Autoriser SSH (port 22)
+      ufw:
+        rule: allow
+        port: "22"
+
+    - name: Autoriser le port 3000
+      ufw:
+        rule: allow
+        port: "3000"
+
+    - name: Créer le dossier /opt/apps
+      file:
+        path: /opt/apps
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Créer le fichier MOTD
+      copy:
+        dest: /etc/motd
+        content: "Serveur configuré par Ansible\n"

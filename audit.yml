@@ -1,0 +1,20 @@
+- name: Audit système du serveur
+  hosts: monserveur
+  gather_facts: true
+
+  tasks:
+    - name: Afficher le nom de l'OS
+      debug:
+        msg: "OS : {{ ansible_distribution }}"
+
+    - name: Afficher la version de l'OS
+      debug:
+        msg: "Version : {{ ansible_distribution_version }}"
+
+    - name: Afficher le nombre de CPU
+      debug:
+        msg: "CPUs : {{ ansible_processor_vcpus }}"
+
+    - name: Afficher la RAM totale
+      debug:
+        msg: "RAM totale (MB) : {{ ansible_memtotal_mb }}"

@@ -1,0 +1,15 @@
+# ====================================
+# Configuration {{ app_name }}
+# Généré automatiquement par Ansible
+# NE PAS MODIFIER MANUELLEMENT
+# ====================================
+
+ENVIRONNEMENT={{ environnement }}
+APP_NAME={{ app_name }}
+APP_PORT={{ app_port }}
+ADMIN_EMAIL={{ admin_email }}
+
+# Infos serveur (collectées automatiquement)
+SERVER_IP={{ ansible_default_ipv4.address }}
+SERVER_OS={{ ansible_distribution }} {{ ansible_distribution_version }}
+DEPLOYED_AT={{ ansible_date_time.iso8601 }}

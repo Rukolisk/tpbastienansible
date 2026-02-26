@@ -1,0 +1,4 @@
+environnement: staging
+app_name: todoapp
+app_port: 4000
+admin_email: bastien.fournier@my-digital-school.org

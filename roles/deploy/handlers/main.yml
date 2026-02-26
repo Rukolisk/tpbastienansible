@@ -1,0 +1,6 @@
+---
+- name: reload pm2
+  ansible.builtin.shell: |
+    cd {{ app_dir }}
+    pm2 reload {{ pm2_app_name }} --update-env
+  become: false

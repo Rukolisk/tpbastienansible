@@ -1,0 +1,209 @@
+---
+# ============================================================
+# 1. DÉPENDANCES SYSTÈME
+# ============================================================
+
+- name: Mettre à jour le cache apt
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Installer les paquets système de base
+  ansible.builtin.apt:
+    name:
+      - curl
+      - git
+      - gnupg
+      - ca-certificates
+      - apt-transport-https
+      - software-properties-common
+    state: present
+
+# --- Node.js ---
+- name: Vérifier si Node.js {{ node_major_version }} est installé
+  ansible.builtin.shell: node --version 2>/dev/null | grep -q "^v{{ node_major_version }}"
+  register: node_check
+  changed_when: false
+  failed_when: false
+
+- name: Ajouter le dépôt NodeSource Node.js {{ node_major_version }}
+  ansible.builtin.shell: |
+    curl -fsSL https://deb.nodesource.com/setup_{{ node_major_version }}.x | bash -
+  when: node_check.rc != 0
+  changed_when: true
+
+- name: Installer Node.js
+  ansible.builtin.apt:
+    name: nodejs
+    state: present
+  when: node_check.rc != 0
+
+- name: Afficher la version Node.js
+  ansible.builtin.command: node --version
+  register: node_version
+  changed_when: false
+
+- name: DEBUG - version Node.js
+  ansible.builtin.debug:
+    msg: "Node.js installé : {{ node_version.stdout }}"
+
+# --- PM2 ---
+- name: Installer PM2 globalement
+  community.general.npm:
+    name: pm2
+    global: true
+    state: present
+
+- name: Configurer PM2 pour démarrer au boot (systemd)
+  ansible.builtin.command: >
+    pm2 startup systemd -u {{ ansible_user }} --hp /home/{{ ansible_user }}
+  changed_when: false
+  failed_when: false
+
+- name: Activer le service PM2 au démarrage
+  ansible.builtin.service:
+    name: "pm2-{{ ansible_user }}"
+    enabled: true
+    state: started
+  failed_when: false
+
+# ============================================================
+# 2. CLONER / METTRE À JOUR LE PROJET
+# ============================================================
+
+- name: Créer le répertoire de déploiement
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0755"
+
+- name: Cloner ou mettre à jour le dépôt Git
+  ansible.builtin.git:
+    repo: "{{ app_repo }}"
+    dest: "{{ app_dir }}"
+    version: "{{ app_branch }}"
+    force: true
+  become: false
+  register: git_result
+
+- name: DEBUG - état du dépôt Git
+  ansible.builtin.debug:
+    msg: "Git commit : {{ git_result.after | default('inchangé') }}"
+
+# ============================================================
+# 3. FICHIER .env
+# ============================================================
+
+- name: Générer le fichier .env depuis le template
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_dir }}/.env"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+
+# ============================================================
+# 4. DÉPENDANCES NPM
+# ============================================================
+
+- name: Installer les dépendances npm (npm ci)
+  ansible.builtin.command:
+    cmd: npm ci
+    chdir: "{{ app_dir }}"
+  become: false
+  changed_when: true
+
+# ============================================================
+# 5. PRISMA
+# ============================================================
+
+- name: Générer le client Prisma
+  ansible.builtin.command:
+    cmd: npx prisma generate
+    chdir: "{{ app_dir }}"
+  become: false
+  environment:
+    DATABASE_URL: "{{ database_url }}"
+  changed_when: true
+
+- name: Pousser le schéma Prisma vers Atlas (db push)
+  ansible.builtin.command:
+    cmd: npx prisma db push
+    chdir: "{{ app_dir }}"
+  become: false
+  environment:
+    DATABASE_URL: "{{ database_url }}"
+  changed_when: true
+
+# ============================================================
+# 6. BUILD NEXT.JS
+# ============================================================
+
+- name: Builder l'application Next.js (production)
+  ansible.builtin.command:
+    cmd: npm run build
+    chdir: "{{ app_dir }}"
+  become: false
+  environment:
+    NODE_ENV: production
+  changed_when: true
+
+# ============================================================
+# 7. PM2 — DÉMARRER OU RECHARGER
+# ============================================================
+
+- name: Vérifier si l'app tourne déjà dans PM2
+  ansible.builtin.command: pm2 describe {{ pm2_app_name }}
+  register: pm2_describe
+  changed_when: false
+  failed_when: false
+  become: false
+
+- name: Démarrer l'app avec PM2 (première fois)
+  ansible.builtin.shell: |
+    cd {{ app_dir }}
+    pm2 start npm --name "{{ pm2_app_name }}" -- start
+  become: false
+  environment:
+    PORT: "{{ app_port }}"
+  when: pm2_describe.rc != 0
+
+- name: Recharger l'app PM2 (si déjà démarrée)
+  ansible.builtin.shell: |
+    cd {{ app_dir }}
+    pm2 reload {{ pm2_app_name }} --update-env
+  become: false
+  when: pm2_describe.rc == 0
+
+- name: Sauvegarder la liste PM2 (redémarrage automatique au boot)
+  ansible.builtin.command: pm2 save --force
+  become: false
+  changed_when: true
+
+# ============================================================
+# 8. VÉRIFICATION FINALE
+# ============================================================
+
+- name: Attendre que l'app réponde sur le port {{ app_port }}
+  ansible.builtin.wait_for:
+    port: "{{ app_port }}"
+    host: 127.0.0.1
+    delay: 5
+    timeout: 60
+
+- name: Vérifier que http://localhost:{{ app_port }} répond 200
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_port }}"
+    method: GET
+    status_code: 200
+    timeout: 15
+  register: health_check
+  retries: 5
+  delay: 5
+  until: health_check.status == 200
+
+- name: ✅ Déploiement réussi
+  ansible.builtin.debug:
+    msg: "Application accessible sur http://{{ ansible_host }}:{{ app_port }}"

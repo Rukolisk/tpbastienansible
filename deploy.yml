@@ -1,0 +1,7 @@
+---
+- name: Déploiement Next.js Todo App
+  hosts: monserveur
+  gather_facts: true
+
+  roles:
+    - deploy
